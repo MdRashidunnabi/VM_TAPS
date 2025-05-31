@@ -1,0 +1,5 @@
+mAP: 0.8%
+CMC curve, Rank-1  :0.1%
+CMC curve, Rank-5  :0.6%
+CMC curve, Rank-10 :1.1%
+CMC curve, Rank-20 :2.2%
