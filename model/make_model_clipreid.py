@@ -291,6 +291,87 @@ class build_transformer2(nn.Module):
             ) for _ in range(3)  # aerial, ground, wearable
         ])
 
+    def apply_view_specific_processing(self, features, proj_features, cam_labels):
+        """
+        Apply view-specific adapters based on camera labels
+        features: [B, feat_dim] - main features  
+        proj_features: [B, proj_feat_dim] - projected features
+        cam_labels: [B] - camera labels
+        Returns: adapted features
+        """
+        if cam_labels is None:
+            return features, proj_features
+            
+        # Determine view type from camera labels
+        # Assuming camera mapping: 0-2: aerial, 3-5: ground, 6+: wearable
+        view_labels = torch.zeros_like(cam_labels)
+        view_labels[cam_labels >= 6] = 2  # wearable
+        view_labels[(cam_labels >= 3) & (cam_labels < 6)] = 1  # ground  
+        view_labels[cam_labels < 3] = 0  # aerial
+        
+        adapted_features = torch.zeros_like(features)
+        adapted_proj_features = torch.zeros_like(proj_features)
+        
+        # Apply view-specific adapters
+        for view_id in range(self.num_views):
+            mask = (view_labels == view_id)
+            if mask.any():
+                if view_id == 0:  # aerial
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+                    adapted_proj_features[mask] = self.view_adapters[view_id](proj_features[mask])
+                elif view_id == 1:  # ground
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+                    adapted_proj_features[mask] = self.view_adapters[view_id](proj_features[mask])
+                elif view_id == 2:  # wearable
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+                    adapted_proj_features[mask] = self.view_adapters[view_id](proj_features[mask])
+        
+        # Apply cross-view alignment
+        aligned_features = self.view_adapters[view_labels[0]](adapted_features)
+        
+        # Residual connection with original features
+        final_features = features + 0.3 * aligned_features
+        final_proj_features = proj_features + 0.3 * adapted_proj_features
+        
+        return final_features, final_proj_features
+
+    def apply_view_specific_main_features(self, features, cam_labels):
+        """
+        Apply only main feature adapters (for features with 768 dims like cls_f_tp)
+        features: [B, feat_dim] - main features (768 dims)
+        cam_labels: [B] - camera labels
+        Returns: adapted features
+        """
+        if cam_labels is None:
+            return features
+            
+        # Determine view type from camera labels
+        view_labels = torch.zeros_like(cam_labels)
+        view_labels[cam_labels >= 6] = 2  # wearable
+        view_labels[(cam_labels >= 3) & (cam_labels < 6)] = 1  # ground  
+        view_labels[cam_labels < 3] = 0  # aerial
+        
+        adapted_features = torch.zeros_like(features)
+        
+        # Apply view-specific main feature adapters only
+        for view_id in range(self.num_views):
+            mask = (view_labels == view_id)
+            if mask.any():
+                if view_id == 0:  # aerial
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+                elif view_id == 1:  # ground
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+                elif view_id == 2:  # wearable
+                    adapted_features[mask] = self.view_adapters[view_id](features[mask])
+        
+        # Apply cross-view alignment
+        aligned_features = self.view_adapters[view_labels[0]](adapted_features)
+        
+        # Residual connection with original features
+        final_features = features + 0.3 * aligned_features
+        
+        return final_features
+
     def forward(self, x=None, get_image=False, cam_label=None, view_label=None, text_features2=None):
         if get_image:
             B, T, C, H, W = x.shape
@@ -302,6 +383,14 @@ class build_transformer2(nn.Module):
                 img_feature_proj = image_features_proj[:, 0]
             img_feature_proj = img_feature_proj.view(B, T, -1)
             img_feature_proj = img_feature_proj.mean(1)
+            
+            # Apply view-specific processing for get_image mode
+            if cam_label is not None:
+                dummy_feature = torch.zeros_like(img_feature_proj)  # Create dummy main feature
+                _, img_feature_proj = self.apply_view_specific_processing(
+                    dummy_feature, img_feature_proj, cam_label
+                )
+            
             return img_feature_proj
 
         B, T, C, H, W = x.shape
@@ -335,12 +424,9 @@ class build_transformer2(nn.Module):
 
         # Apply view-specific feature adaptation
         if view_ids is not None:
-            adapted_features = torch.zeros_like(image_features)
-            for view_idx in range(3):
-                mask = (view_ids == view_idx)
-                if mask.any():
-                    adapted_features[mask] = self.view_adapters[view_idx](image_features[mask])
-            image_features = image_features + adapted_features
+            adapted_features, adapted_proj_features = self.apply_view_specific_processing(image_features, image_features_proj, cam_label)
+            image_features = adapted_features
+            image_features_proj = adapted_proj_features
 
         # Extract features
         if self.model_name == 'RN50':
@@ -467,7 +553,154 @@ class build_transformer(nn.Module):
         # self.temppool = visual_prompt(sim_head='meanP', T=cfg.INPUT.SEQ_LEN)
         self.TMD = Temporal_Memory_Difusion(width=768, layers=1, heads=12, droppath=None, T=cfg.INPUT.SEQ_LEN)
         # self.ln_post = LayerNorm(512)
+        
+        # View-Specific Processing Components
+        self.num_views = 3  # aerial: 0, ground: 1, wearable: 2
+        
+        # View-specific feature adapters for different camera types
+        self.aerial_adapter = nn.Sequential(
+            nn.Linear(self.in_planes, self.in_planes),
+            nn.LayerNorm(self.in_planes),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes, self.in_planes)
+        )
+        self.ground_adapter = nn.Sequential(
+            nn.Linear(self.in_planes, self.in_planes),
+            nn.LayerNorm(self.in_planes),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes, self.in_planes)
+        )
+        self.wearable_adapter = nn.Sequential(
+            nn.Linear(self.in_planes, self.in_planes),
+            nn.LayerNorm(self.in_planes),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes, self.in_planes)
+        )
+        
+        # Cross-view alignment module
+        self.cross_view_aligner = nn.Sequential(
+            nn.Linear(self.in_planes, self.in_planes * 2),
+            nn.LayerNorm(self.in_planes * 2),
+            nn.ReLU(),
+            nn.Linear(self.in_planes * 2, self.in_planes),
+            nn.Dropout(0.1)
+        )
+        
+        # View-specific processing for projected features
+        self.aerial_adapter_proj = nn.Sequential(
+            nn.Linear(self.in_planes_proj, self.in_planes_proj),
+            nn.LayerNorm(self.in_planes_proj),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes_proj, self.in_planes_proj)
+        )
+        self.ground_adapter_proj = nn.Sequential(
+            nn.Linear(self.in_planes_proj, self.in_planes_proj),
+            nn.LayerNorm(self.in_planes_proj),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes_proj, self.in_planes_proj)
+        )
+        self.wearable_adapter_proj = nn.Sequential(
+            nn.Linear(self.in_planes_proj, self.in_planes_proj),
+            nn.LayerNorm(self.in_planes_proj),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(self.in_planes_proj, self.in_planes_proj)
+        )
+        
+        # Initialize view-specific adapters
+        self.aerial_adapter.apply(weights_init_kaiming)
+        self.ground_adapter.apply(weights_init_kaiming)
+        self.wearable_adapter.apply(weights_init_kaiming)
+        self.cross_view_aligner.apply(weights_init_kaiming)
+        self.aerial_adapter_proj.apply(weights_init_kaiming)
+        self.ground_adapter_proj.apply(weights_init_kaiming)
+        self.wearable_adapter_proj.apply(weights_init_kaiming)
 
+    def apply_view_specific_processing(self, features, proj_features, cam_labels):
+        """
+        Apply view-specific adapters based on camera labels
+        features: [B, feat_dim] - main features  
+        proj_features: [B, proj_feat_dim] - projected features
+        cam_labels: [B] - camera labels
+        Returns: adapted features
+        """
+        if cam_labels is None:
+            return features, proj_features
+            
+        # Determine view type from camera labels
+        # Assuming camera mapping: 0-2: aerial, 3-5: ground, 6+: wearable
+        view_labels = torch.zeros_like(cam_labels)
+        view_labels[cam_labels >= 6] = 2  # wearable
+        view_labels[(cam_labels >= 3) & (cam_labels < 6)] = 1  # ground  
+        view_labels[cam_labels < 3] = 0  # aerial
+        
+        adapted_features = torch.zeros_like(features)
+        adapted_proj_features = torch.zeros_like(proj_features)
+        
+        # Apply view-specific adapters
+        for view_id in range(self.num_views):
+            mask = (view_labels == view_id)
+            if mask.any():
+                if view_id == 0:  # aerial
+                    adapted_features[mask] = self.aerial_adapter(features[mask])
+                    adapted_proj_features[mask] = self.aerial_adapter_proj(proj_features[mask])
+                elif view_id == 1:  # ground
+                    adapted_features[mask] = self.ground_adapter(features[mask])
+                    adapted_proj_features[mask] = self.ground_adapter_proj(proj_features[mask])
+                elif view_id == 2:  # wearable
+                    adapted_features[mask] = self.wearable_adapter(features[mask])
+                    adapted_proj_features[mask] = self.wearable_adapter_proj(proj_features[mask])
+        
+        # Apply cross-view alignment
+        aligned_features = self.cross_view_aligner(adapted_features)
+        
+        # Residual connection with original features
+        final_features = features + 0.3 * aligned_features
+        final_proj_features = proj_features + 0.3 * adapted_proj_features
+        
+        return final_features, final_proj_features
+
+    def apply_view_specific_main_features(self, features, cam_labels):
+        """
+        Apply only main feature adapters (for features with 768 dims like cls_f_tp)
+        features: [B, feat_dim] - main features (768 dims)
+        cam_labels: [B] - camera labels
+        Returns: adapted features
+        """
+        if cam_labels is None:
+            return features
+            
+        # Determine view type from camera labels
+        view_labels = torch.zeros_like(cam_labels)
+        view_labels[cam_labels >= 6] = 2  # wearable
+        view_labels[(cam_labels >= 3) & (cam_labels < 6)] = 1  # ground  
+        view_labels[cam_labels < 3] = 0  # aerial
+        
+        adapted_features = torch.zeros_like(features)
+        
+        # Apply view-specific main feature adapters only
+        for view_id in range(self.num_views):
+            mask = (view_labels == view_id)
+            if mask.any():
+                if view_id == 0:  # aerial
+                    adapted_features[mask] = self.aerial_adapter(features[mask])
+                elif view_id == 1:  # ground
+                    adapted_features[mask] = self.ground_adapter(features[mask])
+                elif view_id == 2:  # wearable
+                    adapted_features[mask] = self.wearable_adapter(features[mask])
+        
+        # Apply cross-view alignment
+        aligned_features = self.cross_view_aligner(adapted_features)
+        
+        # Residual connection with original features
+        final_features = features + 0.3 * aligned_features
+        
+        return final_features
 
     def forward(self, x = None, get_image = False, cam_label= None, view_label=None, text_features2=None):
 
@@ -488,6 +721,14 @@ class build_transformer(nn.Module):
                 img_feature_proj = image_features_proj[:,0]
                 img_feature_proj = img_feature_proj.view(B, T, -1)  # torch.Size([64, 4, 512])
                 img_feature_proj = img_feature_proj.mean(1)  # torch.Size([64, 512])
+                
+                # Apply view-specific processing for get_image mode
+                if cam_label is not None:
+                    dummy_feature = torch.zeros_like(img_feature_proj)  # Create dummy main feature
+                    _, img_feature_proj = self.apply_view_specific_processing(
+                        dummy_feature, img_feature_proj, cam_label
+                    )
+                
                 return img_feature_proj
         
         if self.model_name == 'RN50':
@@ -549,6 +790,13 @@ class build_transformer(nn.Module):
             cls_f_sp_tap = cls_f_sp.view(B, T, -1)
             cls_f_tp = cls_f_sp_tap.mean(1)   #
 
+        # Apply view-specific processing to features
+        if cam_label is not None:
+            img_feature, img_feature_proj = self.apply_view_specific_processing(
+                img_feature, img_feature_proj, cam_label
+            )
+            # Only apply main feature processing to cls_f_tp (it has same dims as img_feature: 768)
+            cls_f_tp = self.apply_view_specific_main_features(cls_f_tp, cam_label)
 
         feat = self.bottleneck(img_feature)  # torch.Size([16, 768])
         feat_proj = self.bottleneck_proj(img_feature_proj)  # torch.Size([16, 512])

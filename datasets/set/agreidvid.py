@@ -20,8 +20,8 @@ class AGReIDVid(object):
         self.split_train_json_path = osp.join(self.root, self.subset, 'split_train.json')
         
         self.train_dir = '/home/rashid/models/datasets/AG-VPReID/train'
-        self.query_dir = '/home/rashid/models/datasets/AG-VPReID/case1_aerial_to_ground/query'
-        self.gallery_dir = '/home/rashid/models/datasets/AG-VPReID/case1_aerial_to_ground/gallery'
+        self.query_dir = '/home/rashid/models/datasets/AG-VPReID/case2_ground_to_aerial/query'
+        self.gallery_dir = '/home/rashid/models/datasets/AG-VPReID/case2_ground_to_aerial/gallery'
 
         '''
         self.train_dir = '/home/rashid/models/datasets/AG-VPReID/train'
