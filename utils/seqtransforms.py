@@ -33,14 +33,14 @@ class RectScale(object):
         self.width = width
         self.interpolation = interpolation
 
-    def __call__(self, seqs):  # seqs = list[[image0,...,image8]]
-        modallen = len(seqs)  # 1个list
-        framelen = len(seqs[0])  # 8
-        new_seqs = [[[] for _ in range(framelen)] for _ in range(modallen)]  # <class 'list'>: [[[], [], [], [], [], [], [], []]]
+    def __call__(self, seqs):
+        modallen = len(seqs)
+        framelen = len(seqs[0])
+        new_seqs = [[[] for _ in range(framelen)] for _ in range(modallen)]
 
-        for modal_ind, modal in enumerate(seqs):  # 遍历modal，总共有1个
-            for frame_ind, frame in enumerate(modal):  # 遍历每一帧图片
-                w, h = frame.size  # w：128，h：256
+        for modal_ind, modal in enumerate(seqs):
+            for frame_ind, frame in enumerate(modal):
+                w, h = frame.size
                 if h == self.height and w == self.width:
                     new_seqs[modal_ind][frame_ind] = frame
                 else:
@@ -83,7 +83,6 @@ class RandomSizedRectCrop(object):
 
                 return new_seqs
 
-        # Fallback
         scale = RectScale(self.height, self.width,
                           interpolation=self.interpolation)
         return scale(seqs)
@@ -160,7 +159,6 @@ class ToTensor(object):
         new_seqs = [[[] for _ in range(framelen)] for _ in range(modallen)]
         pic = seqs[0][0]
 
-        # PIL image mode: 1, L, P, I, F, RGB, YCbCr, RGBA, CMYK
         if pic.mode == 'YCbCr':
             nchannel = 3
         elif pic.mode == 'I;16':
@@ -202,7 +200,6 @@ class Normalize(object):
         self.std = std
 
     def __call__(self, seqs):
-        # TODO: make efficient
         modallen = len(seqs)
         framelen = len(seqs[0])
         new_seqs = [[[] for _ in range(framelen)] for _ in range(modallen)]

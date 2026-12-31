@@ -15,9 +15,9 @@ from utils.serialization import write_json, read_json
 class LSVID(object):
     """
     Dataset statistics:
-    # identities: 1261
-    # tracklets: 8298 (train) + 1980 (query) + 11310 (gallery)
-    # cameras: 15
+    Identities: 1261
+    Tracklets: 8298 (train) + 1980 (query) + 11310 (gallery)
+    Cameras: 15
     """
 
     def __init__(self, root='../data/', sampling_step=64, dense=True, seq_len=16, stride=4):
@@ -37,13 +37,13 @@ class LSVID(object):
             test_query_IDX = np.array(test_query_IDX, dtype=int)
             test_query_IDX -= 1
             tracklet_test_query = tracklet_test[test_query_IDX, :]
-            
+
             test_gallery_IDX = [i for i in range(tracklet_test.shape[0]) if i not in test_query_IDX]
             tracklet_test_gallery = tracklet_test[test_gallery_IDX, :]
 
             train, num_train_tracklets, num_train_pids, num_train_imgs = \
                 self._process_data(tracklet_train, home_dir='tracklet_train', relabel=True)
-            
+
             test_query, num_test_query_tracklets, num_test_query_pids, num_test_query_imgs = \
                 self._process_data(tracklet_test_query, home_dir='tracklet_test', relabel=False)
 
@@ -81,7 +81,7 @@ class LSVID(object):
             num_test_gallery_tracklets = dataset['num_test_gallery_tracklets']
             num_test_gallery_pids = dataset['num_test_gallery_pids']
             num_test_gallery_imgs = dataset['num_test_gallery_imgs']
-        
+
         num_imgs_per_tracklet = num_train_imgs + num_test_gallery_imgs + num_test_query_imgs
         min_num = np.min(num_imgs_per_tracklet)
         max_num = np.max(num_imgs_per_tracklet)
@@ -93,10 +93,10 @@ class LSVID(object):
         self.num_train_pids = num_train_pids
         self.num_train_tracklets = num_train_tracklets
 
-       
+
         self.num_test_query_tracklets = num_test_query_tracklets
         self.num_test_gallery_tracklets = num_test_gallery_tracklets
-        
+
         self.num_total_pids = num_total_pids
         self.num_total_tracklets = num_total_tracklets
 
@@ -117,13 +117,12 @@ class LSVID(object):
         print("  subset       | # ids | # tracklets")
         print("  ------------------------------")
         print("  train        | {:5d} | {:8d}".format(self.num_train_pids, self.num_train_tracklets))
-        # print("  train_dense  | {:5d} | {:8d}".format(self.num_train_pids, len(self.train_dense)))
         print("  test_query   | {:5d} | {:8d}".format(self.num_query_pids, self.num_test_query_tracklets))
         print("  test_gallery | {:5d} | {:8d}".format(self.num_gallery_pids, self.num_test_gallery_tracklets))
         print("  ------------------------------")
         print("  total        | {:5d} | {:8d}".format(self.num_total_pids, self.num_total_tracklets))
         print("  number of images per tracklet: {} ~ {}, average {:.1f}".format(self.min_num, self.max_num, self.avg_num))
-    
+
     def _check_before_run(self):
         if not osp.exists(self.root):
             raise RuntimeError("'{}' is not available".format(self.root))
@@ -133,7 +132,7 @@ class LSVID(object):
             raise RuntimeError("'{}' is not available".format(self.test_name_path))
         if not osp.exists(self.test_query_IDX_path):
             raise RuntimeError("'{}' is not available".format(self.test_query_IDX_path))
-    
+
     def _get_names(self, fpath):
         names = []
         with open(fpath, 'r') as f:
@@ -142,7 +141,7 @@ class LSVID(object):
                 basepath, pid = new_line.split(' ')
                 names.append([basepath, int(pid)])
         return np.array(names)
-    
+
     def _process_data(self, meta_data, home_dir=None, relabel=False):
         assert home_dir in ['tracklet_train', 'tracklet_val', 'tracklet_test']
 
@@ -172,4 +171,4 @@ class LSVID(object):
 
         num_tracklets = len(tracklets)
 
-        return tracklets, num_tracklets, num_pids, num_imgs_per_tracklet    
+        return tracklets, num_tracklets, num_pids, num_imgs_per_tracklet

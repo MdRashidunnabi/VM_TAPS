@@ -152,7 +152,6 @@ class random_crop(RandomCrop):
 
     def __call__(self, imgs):
 
-        # print(len(imgs))
         i, j, h, w = self.get_params(imgs[0], self.size)
 
         crop_imgs = []

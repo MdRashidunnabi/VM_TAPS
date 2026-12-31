@@ -17,29 +17,33 @@ class RandomIdentitySampler(Sampler):
     """
     def __init__(self, data_source, batch_size, num_instances=4):
         self.data_source = data_source
-        self.batch_size = batch_size  # 16
-        self.num_instances = num_instances  # 4
-        self.num_pids_per_batch = self.batch_size // self.num_instances  # 4
+        self.batch_size = batch_size
+        self.num_instances = num_instances
+        if num_instances <= 0 or batch_size < num_instances or batch_size % num_instances:
+            raise ValueError("Batch size must be a positive multiple of the samples per identity.")
+        self.num_pids_per_batch = self.batch_size // self.num_instances
         self.index_dic = defaultdict(list)
         for index, (_, pid, _, _) in enumerate(data_source):
             self.index_dic[pid].append(index)
         self.pids = list(self.index_dic.keys())
+        if len(self.pids) < self.num_pids_per_batch:
+            raise ValueError("Too few training identities for the selected batch size and samples per identity.")
+
         self.num_identities = len(self.pids)
 
-        # compute number of examples in an epoch
         self.length = 0
         for pid in self.pids:
             idxs = self.index_dic[pid]
             num = len(idxs)
             if num < self.num_instances:
                 num = self.num_instances
-            self.length += num - num % self.num_instances  # 7532
+            self.length += num - num % self.num_instances
 
     def __iter__(self):
 
         batch_idxs_dict = defaultdict(list)
 
-        for pid in self.pids:   # 每个Pid选择4个序列
+        for pid in self.pids:
             idxs = copy.deepcopy(self.index_dic[pid])
             if len(idxs) < self.num_instances:
                 idxs = np.random.choice(idxs, size=self.num_instances, replace=True)
@@ -54,7 +58,7 @@ class RandomIdentitySampler(Sampler):
         avai_pids = copy.deepcopy(self.pids)
         final_idxs = []
 
-        while len(avai_pids) >= self.num_pids_per_batch:  # 选择P个ID
+        while len(avai_pids) >= self.num_pids_per_batch:
             selected_pids = random.sample(avai_pids, self.num_pids_per_batch)
             for pid in selected_pids:
                 batch_idxs = batch_idxs_dict[pid].pop(0)
@@ -78,16 +82,17 @@ class RandomIdentitySamplerForSeq(Sampler):
     """
     def __init__(self, data_source, batch_size, num_instances=4):
         self.data_source = data_source
-        self.batch_size = batch_size  # 256
-        self.num_instances = num_instances  # K=4
+        self.batch_size = batch_size
+        self.num_instances = num_instances
+        if num_instances <= 0 or batch_size < num_instances or batch_size % num_instances:
+            raise ValueError("Batch size must be a positive multiple of the samples per identity.")
         self.num_pids_per_batch = self.batch_size // self.num_instances
         self.index_dic = defaultdict(list)
         for index, (_, pid, _, _) in enumerate(data_source):
             self.index_dic[pid].append(index)
         self.pids = list(self.index_dic.keys())
-        self.num_identities = len(self.pids)  # 625
+        self.num_identities = len(self.pids)
 
-        # compute number of examples in an epoch
         self.length = 0
         for pid in self.pids:
             idxs = self.index_dic[pid]
@@ -158,7 +163,6 @@ class RandomIdentitySamplerWYQ(Sampler):
             replace = False if len(t) >= self.num_instances else True
             t = np.random.choice(t, size=self.num_instances, replace=replace)
             ret.extend(t)
-        # print(ret)
         return iter(ret)
 
     def __len__(self):

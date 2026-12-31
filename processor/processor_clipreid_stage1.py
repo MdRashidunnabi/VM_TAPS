@@ -18,7 +18,7 @@ def do_train_stage1(cfg,
     checkpoint_period = cfg.SOLVER.STAGE1.CHECKPOINT_PERIOD
     device = "cuda"
     epochs = cfg.SOLVER.STAGE1.MAX_EPOCHS
-    log_period = cfg.SOLVER.STAGE1.LOG_PERIOD 
+    log_period = cfg.SOLVER.STAGE1.LOG_PERIOD
 
     logger = logging.getLogger("transreid.train")
     logger.info('start training')
@@ -32,26 +32,23 @@ def do_train_stage1(cfg,
     loss_meter = AverageMeter()
     scaler = amp.GradScaler()
     xent = SupConLoss(device)
-    
-    # train
+
     import time
     from datetime import timedelta
     all_start_time = time.monotonic()
-    # logger.info("model: {}".format(model))
     image_features = []
     labels = []
     with torch.no_grad():
         for n_iter, (img, vid, target_cam, target_view) in enumerate(train_loader_stage1):
-        # for n_iter, (img, vid, target_cam) in enumerate(train_loader_stage1):
-            img = img.to(device)  # torch.Size([64, 4, 3, 256, 128])
-            target = vid.to(device)  # torch.Size([64])
+            img = img.to(device)
+            target = vid.to(device)
             with amp.autocast(enabled=True):
                 image_feature = model(img, target, get_image = True)
                 for i, img_feat in zip(target, image_feature):
                     labels.append(i)
                     image_features.append(img_feat.cpu())
-        labels_list = torch.stack(labels, dim=0).cuda() # N torch.Size([8256])
-        image_features_list = torch.stack(image_features, dim=0).cuda()  # torch.Size([8256, 512])
+        labels_list = torch.stack(labels, dim=0).cuda()
+        image_features_list = torch.stack(image_features, dim=0).cuda()
 
         batch = cfg.SOLVER.STAGE1.IMS_PER_BATCH
         num_image = labels_list.shape[0]
@@ -63,18 +60,14 @@ def do_train_stage1(cfg,
         scheduler.step(epoch)
         model.train()
 
-        iter_list = torch.randperm(num_image).to(device)  # torch.Size([8256])
-        ######################
-        #--> 这里最后一个有问题
-        ########################
+        iter_list = torch.randperm(num_image).to(device)
         for i in range(i_ter+1):
             optimizer.zero_grad()
             if i != i_ter:
                 b_list = iter_list[i*batch:(i+1)* batch]
             else:
                 break
-                # b_list = iter_list[i*batch:num_image]
-            
+
             target = labels_list[b_list]
             image_features = image_features_list[b_list]
             with amp.autocast(enabled=True):

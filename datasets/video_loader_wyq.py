@@ -13,8 +13,6 @@ from torch.utils.data import Dataset
 import random
 import torchvision.utils as vutil
 
-# print(1)
-# sys.setrecursionlimit(1000000000)
 
 def read_image(img_path):
     """Keep reading image until succeed.
@@ -61,7 +59,6 @@ def accimage_loader(path):
         import accimage
         return accimage.Image(path)
     except IOError:
-        # Potentially a decoding problem, fall back to PIL.Image
         return pil_loader(path)
 
 def pil_loader(path):
@@ -114,10 +111,6 @@ class VideoDataset(Dataset):
         num = len(img_paths)
 
         if self.sample == 'dense':
-            """
-            Sample all frames in a video into a list of clips, each clip contains seq_len frames, batch_size needs to be set to 1.
-            This sampling strategy is used in test phase.
-            """
             frame_indices = list(range(num))
             interval = num // self.seq_len
             indices_list=[]
@@ -185,8 +178,6 @@ class VideoDataset(Dataset):
 
             clip = self.loader(out)
 
-            # if self.transform is not None:
-            #     clip = [self.transform(img) for img in clip]
             clip = self.transform(clip)
             clip = torch.stack(clip, 0)
 

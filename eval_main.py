@@ -1,51 +1,41 @@
-import os
 import argparse
+import subprocess
+import sys
+from pathlib import Path
+
 
 def main():
-    parser = argparse.ArgumentParser(description="Visualization script with command-line arguments")
-    parser.add_argument("--date", choices=["all_day", "23.10.16_PM"], default="all_day", help="Date option")
-    parser.add_argument("--altitude", choices=["15", "30", "80", "120", "all"], default="all", help="Altitude option")
-    parser.add_argument("--eval_case", choices=["case1", "case2"], default="case1", help="Evaluation case")
-    parser.add_argument("--sort_order", choices=["ascending", "descending"], default="ascending", help="Sort order")
-    parser.add_argument("--num_vis", type=int, default=10, help="Number of visualizations")
-    parser.add_argument("--rank_vis", type=int, default=10, help="Rank visualization")
-    parser.add_argument("--custom_output_dir", type=str, default="./vis", help="Custom output directory for visual")
-    parser.add_argument("--output_dir", type=str, default="logs/run", help="Output directory for logs")
-    
+    parser = argparse.ArgumentParser(description="Evaluate VM-TAPS and export ranked gallery tracklets.")
+    parser.add_argument("--data-root", default="data/AG-VPReID")
+    parser.add_argument("--output_dir", default="logs/run")
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--eval_case", choices=("case1", "case2"), default="case1")
+    parser.add_argument("--date", choices=("all_day", "23.10.16_PM"), default="all_day")
+    parser.add_argument("--altitude", choices=("15", "30", "80", "120", "all"), default="all")
+    parser.add_argument("--custom_output_dir", help="Output subdirectory under --output_dir")
+    parser.add_argument("--sort_order", default="ascending")
+    parser.add_argument("--num_vis", default=10, type=int)
+    parser.add_argument("--rank_vis", default=10, type=int)
+    parser.add_argument("--rankings-only", action="store_true", help="Export rankings for a split with hidden identity labels")
+    parser.add_argument("opts", nargs=argparse.REMAINDER, help="Additional YACS KEY VALUE pairs")
     args = parser.parse_args()
+    checkpoint = args.checkpoint or Path(args.output_dir) / "best_model.pth.tar"
+    if not checkpoint.is_file():
+        parser.error(f"Checkpoint does not exist: {checkpoint}")
+    subset = "all"
+    if args.date != "all_day" or args.altitude != "all":
+        subset = f"{args.date}_all_ids_{args.altitude}_meters"
+    mode = "blind" if args.rankings_only else "results"
+    result_dir = args.custom_output_dir or f"{mode}/{args.eval_case}/{subset}"
+    flags = ["--rankings-only"] if args.rankings_only else []
+    subprocess.run([
+        sys.executable, str(Path(__file__).with_name("eval_all.py")), *flags,
+        "--sort", args.sort_order, "--num_vis", str(args.num_vis), "--rank_vis", str(args.rank_vis),
+        "--vis_output_dir", result_dir, "DATASETS.ROOT_DIR", args.data_root,
+        "DATASETS.SUBSET", subset, "DATASETS.EVAL_CASE", args.eval_case,
+        "OUTPUT_DIR", args.output_dir, "TEST.WEIGHT", str(checkpoint), *args.opts,
+    ], check=True)
 
-    # Test case parameters
-    date = args.date
-    num_ids = "all"
-    altitude = args.altitude
-    eval_case = args.eval_case
-    
-    # Visualization parameters
-    sort_order = args.sort_order
-    num_vis = args.num_vis
-    rank_vis = args.rank_vis
-    
-    output_dir = f"logs/{date}_{num_ids}_ids_{altitude}_meters"
-    output_dir = args.output_dir
-    dataset_subset = f"{date}_{num_ids}_ids_{altitude}_meters"
-    test_weight = f"{output_dir}/best_model.pth.tar"
-    custom_output_dir = args.custom_output_dir
-
-    print(f"Eval case: {eval_case}, Sort order: {sort_order}, Altitude: {altitude}")
-    eval_cmd = (
-        f"python eval_all.py "
-        f"--sort {sort_order} "
-        f"--num_vis {num_vis} "
-        f"--rank_vis {rank_vis} "
-        f"--vis_output_dir {custom_output_dir} "
-        f"DATASETS.SUBSET {dataset_subset} "
-        f"DATASETS.SUBSUBSET {custom_output_dir} "
-        f"DATASETS.EVAL_CASE {eval_case} "
-        f"OUTPUT_DIR {output_dir} "
-        f"TEST.WEIGHT {test_weight} "
-    )
-    
-    os.system(eval_cmd)
 
 if __name__ == "__main__":
     main()

@@ -21,11 +21,6 @@ def mkdir_if_missing(directory):
                 raise
 
 
-# def read_json(fpath):
-#     with open(fpath, 'r') as f:
-#         obj = json.load(f)
-#     return obj
-
 def write_json(obj, fpath):
     mkdir_if_missing(osp.dirname(fpath))
     with open(fpath, 'w') as f:
@@ -44,23 +39,23 @@ class Mars(object):
     split_train_json_path = osp.join(root, 'split_train.json')
     split_query_json_path = osp.join(root, 'split_query.json')
     split_gallery_json_path = osp.join(root, 'split_gallery.json')
-    
+
     def __init__(self, root= './data/Mars/Mars', min_seq_len=0):
         self._check_before_run()
 
-        train_names = self._get_names(self.train_name_path)  # <class 'list'>: <Len: 509914> '0001C1T0001F001.jpg'
-        test_names = self._get_names(self.test_name_path)  # <class 'list'>: <Len: 681089> '00-1C1T0001F001.jpg'
+        train_names = self._get_names(self.train_name_path)
+        test_names = self._get_names(self.test_name_path)
         track_train = loadmat(self.track_train_info_path)[
-            'track_train_info']  # numpy.ndarray (8298, 4) [[1 16 1 1],[17 95 1 1] ...]
+            'track_train_info']
         track_test = loadmat(self.track_test_info_path)[
-            'track_test_info']  # numpy.ndarray (12180, 4)  [[1 24 -1 1][25 34 -1 1]]
-        
-        query_IDX = loadmat(self.query_IDX_path)['query_IDX'].squeeze()  # numpy.ndarray (1980,)  [4130, 4138...]
-        query_IDX -= 1  # index from 0 [4129,4137....]
-        track_query = track_test[query_IDX, :]  # 对应行的小段视频信息,[[171610 171649 2 1],[172214 172313 2 2]...]
-        
-        gallery_IDX = [i for i in range(track_test.shape[0]) if i not in query_IDX]  # gallery = 10200
-        track_gallery = track_test[gallery_IDX, :]  # <class 'tuple'>: (12180, 4)      [[1 24 -1 1][25 34 -1 1]...]
+            'track_test_info']
+
+        query_IDX = loadmat(self.query_IDX_path)['query_IDX'].squeeze()
+        query_IDX -= 1
+        track_query = track_test[query_IDX, :]
+
+        gallery_IDX = [i for i in range(track_test.shape[0]) if i not in query_IDX]
+        track_gallery = track_test[gallery_IDX, :]
 
         train, num_train_tracklets, num_train_pids, num_train_imgs, num_train_cams, num_train_vids = \
             self._process_data(train_names, track_train, home_dir='bbox_train', relabel=True,
@@ -115,7 +110,7 @@ class Mars(object):
 
         self.num_train_cams = num_train_cams
         self.num_train_vids = num_train_vids
-        
+
     def _check_before_run(self):
         """Check if all files are available before going deeper"""
         if not osp.exists(self.root):
@@ -130,7 +125,7 @@ class Mars(object):
             raise RuntimeError("'{}' is not available".format(self.track_test_info_path))
         if not osp.exists(self.query_IDX_path):
             raise RuntimeError("'{}' is not available".format(self.query_IDX_path))
-    
+
     def _get_names(self, fpath):
         names = []
         with open(fpath, 'r') as f:
@@ -138,7 +133,7 @@ class Mars(object):
                 new_line = line.rstrip()
                 names.append(new_line)
         return names
-    
+
     def _process_data(self, names, meta_data, home_dir=None, relabel=False, min_seq_len=0, json_path=''):
         if osp.exists(json_path):
             print("=> {} generated before, awesome!".format(json_path))
@@ -146,51 +141,44 @@ class Mars(object):
             return split['tracklets'], split['num_tracklets'], split['num_pids'], split['num_imgs_per_tracklet'], split['num_cams'], split['num_tracks']
         print("=> Automatically generating split (might take a while for the first time, have a coffe)")
         assert home_dir in ['bbox_train', 'bbox_test']
-        num_tracklets = meta_data.shape[0]  # 8298  TODO: 要不要增加?
-        pid_list = list(set(meta_data[:, 2].tolist()))  # pid = 625 => [1 3 5 7 9...]
+        num_tracklets = meta_data.shape[0]
+        pid_list = list(set(meta_data[:, 2].tolist()))
         num_pids = len(pid_list)
 
         if relabel:
-            pid2label = {pid: label for label, pid in enumerate(pid_list)}  # {1:0,3:1,5:2,...}
+            pid2label = {pid: label for label, pid in enumerate(pid_list)}
         tracklets = []
         num_imgs_per_tracklet = []
         cams = []
-        
+
         for tracklet_idx in range(num_tracklets):
-            data = meta_data[tracklet_idx, ...]  # [1 16 1 1]
+            data = meta_data[tracklet_idx, ...]
             start_index, end_index, pid, camid = data
-            
+
             cams += [int(camid)]
-            
+
             if pid == -1:
-                continue  # junk images are just ignored
+                continue
             assert 1 <= camid <= 6
             if relabel:
-                pid = pid2label[pid]  # pid = 0
+                pid = pid2label[pid]
             camid -= 1
-            # index starts from 0
             img_names = names[start_index - 1:end_index]
-            # <class 'list'>:['0001C1T0001F001.jpg'.. '0001C1T0001F016.jpg']
 
-            # make sure image names correspond to the same person
-            pnames = [img_name[:4] for img_name in img_names]  # pnames = ['0001','0001'...]
+            pnames = [img_name[:4] for img_name in img_names]
             assert len(set(pnames)) == 1, "Error: a single tracklet contains different person images"
 
-            # make sure all images are captured under the same camera
-            camnames = [img_name[5] for img_name in img_names]  # camnames = ['1','1'...]
+            camnames = [img_name[5] for img_name in img_names]
             assert len(set(camnames)) == 1, "Error: images are captured under different cameras!"
 
-            # append image names with directory information
-            # '/media/ying/0BDD17830BDD1783/ReIdDataset/Mars/bbox_train/0001/0001C1T0001F001.jpg'
-            img_paths = [osp.join(self.root, home_dir, img_name[:4], img_name) for img_name in img_names]  # list<16>
-            # print(img_paths)
-            
+            img_paths = [osp.join(self.root, home_dir, img_name[:4], img_name) for img_name in img_names]
+
             if len(img_paths) >= min_seq_len:
                 img_paths = tuple(img_paths)
-                tracklets.append((img_paths, int(pid), int(camid), 1))  # (('.jpg','.jpg','每张图片的路径'), 0'行人id', 0'camid' trackid)
-                num_imgs_per_tracklet.append(len(img_paths))  # [16,79,15...'每个小段视频包含的图片帧数目']
+                tracklets.append((img_paths, int(pid), int(camid), 1))
+                num_imgs_per_tracklet.append(len(img_paths))
 
-        num_tracklets = len(tracklets)  # 8298
+        num_tracklets = len(tracklets)
 
         cams = set(cams)
         num_cams = len(cams)
@@ -207,7 +195,7 @@ class Mars(object):
         write_json(split_dict, json_path)
 
         return tracklets, num_tracklets, num_pids, num_imgs_per_tracklet, num_cams, 1
-    
+
     def _process_gallery_data(self, names, meta_data, home_dir=None, relabel=False, min_seq_len=0, json_path=''):
         if osp.exists(json_path):
             print("=> {} generated before, awesome!".format(json_path))
@@ -215,49 +203,43 @@ class Mars(object):
             return split['tracklets'], split['num_tracklets'], split['num_pids'], split['num_imgs_per_tracklet'], split['pids'], split['camid']
 
         assert home_dir in ['bbox_train', 'bbox_test']
-        num_tracklets = meta_data.shape[0]  # 8298  TODO: 要不要增加?
-        pid_list = list(set(meta_data[:, 2].tolist()))  # pid = 625 => [1 3 5 7 9...]
-        num_pids = len(pid_list)  # 626  622
+        num_tracklets = meta_data.shape[0]
+        pid_list = list(set(meta_data[:, 2].tolist()))
+        num_pids = len(pid_list)
 
         if relabel:
-            pid2label = {pid: label for label, pid in enumerate(pid_list)}  # {1:0,3:1,5:2,...}
+            pid2label = {pid: label for label, pid in enumerate(pid_list)}
         tracklets = []
         num_imgs_per_tracklet = []
         gallery_pid = []
         gallery_camid = []
 
         for tracklet_idx in range(num_tracklets):
-            data = meta_data[tracklet_idx, ...]  # [1 16 1 1]
+            data = meta_data[tracklet_idx, ...]
             start_index, end_index, pid, camid = data
 
             if pid == -1:
-                continue  # junk images are just ignored
+                continue
             assert 1 <= camid <= 6
             if relabel:
-                pid = pid2label[pid]  # pid = 0
+                pid = pid2label[pid]
             camid -= 1
-            # index starts from 0
             img_names = names[start_index - 1:end_index]
-            # <class 'list'>:['0001C1T0001F001.jpg'.. '0001C1T0001F016.jpg']
 
-            # make sure image names correspond to the same person
-            pnames = [img_name[:4] for img_name in img_names]  # pnames = ['0001','0001'...]
+            pnames = [img_name[:4] for img_name in img_names]
             assert len(set(pnames)) == 1, "Error: a single tracklet contains different person images"
 
-            # make sure all images are captured under the same camera
-            camnames = [img_name[5] for img_name in img_names]  # camnames = ['1','1'...]
+            camnames = [img_name[5] for img_name in img_names]
             assert len(set(camnames)) == 1, "Error: images are captured under different cameras!"
 
-            # append image names with directory information
-            # '/media/ying/0BDD17830BDD1783/ReIdDataset/Mars/bbox_train/0001/0001C1T0001F001.jpg'
-            img_paths = [osp.join(self.root, home_dir, img_name[:4], img_name) for img_name in img_names]  # list<16>
+            img_paths = [osp.join(self.root, home_dir, img_name[:4], img_name) for img_name in img_names]
             if len(img_paths) >= min_seq_len:
                 img_paths = tuple(img_paths)
-                tracklets.append((img_paths, int(pid), int(camid), 1))  # (('.jpg','.jpg','每张图片的路径'), 0'行人id', 0'camid' )
-                num_imgs_per_tracklet.append(len(img_paths))  # [16,79,15...'每个小段视频包含的图片帧数目']
+                tracklets.append((img_paths, int(pid), int(camid), 1))
+                num_imgs_per_tracklet.append(len(img_paths))
             gallery_pid.append(int(pid))
             gallery_camid.append(int(camid))
-        num_tracklets = len(tracklets)  # 8298
+        num_tracklets = len(tracklets)
         print("Saving split to {}".format(json_path))
         split_dict = {
             'tracklets': tracklets,
@@ -271,5 +253,4 @@ class Mars(object):
         return tracklets, num_tracklets, num_pids, num_imgs_per_tracklet, gallery_pid, gallery_camid
 
 if __name__ == '__main__':
-    # test
     dataset = Mars()

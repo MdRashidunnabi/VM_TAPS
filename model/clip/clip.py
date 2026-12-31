@@ -1,6 +1,6 @@
 import hashlib
 import os
-import urllib
+import urllib.request
 import warnings
 from typing import Union, List
 
@@ -19,7 +19,7 @@ except ImportError:
     BICUBIC = Image.BICUBIC
 
 
-if torch.__version__.split(".") < ["1", "7", "1"]:
+if tuple(int(x) for x in torch.__version__.split("+")[0].split(".")[:2]) < (1, 7):
     warnings.warn("PyTorch version 1.7.1 or higher is recommended")
 
 
@@ -36,7 +36,8 @@ _MODELS = {
 }
 
 
-def _download(url: str, root: str = os.path.expanduser("~/.cache/clip")):
+def _download(url: str, root: str = None):
+    root = root or os.environ.get("CLIP_CACHE_DIR") or os.path.expanduser("~/.cache/clip")
     os.makedirs(root, exist_ok=True)
     filename = os.path.basename(url)
 
@@ -53,7 +54,7 @@ def _download(url: str, root: str = os.path.expanduser("~/.cache/clip")):
             warnings.warn(f"{download_target} exists, but the SHA256 checksum does not match; re-downloading the file")
 
     with urllib.request.urlopen(url) as source, open(download_target, "wb") as output:
-        with tqdm(total=int(source.info().get("Content-Length")), ncols=80, unit='iB', unit_scale=True) as loop:
+        with tqdm(total=int(source.info().get("Content-Length", 0)) or None, ncols=80, unit='iB', unit_scale=True) as loop:
             while True:
                 buffer = source.read(8192)
                 if not buffer:
@@ -113,11 +114,9 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
         raise RuntimeError(f"Model {name} not found; available models = {available_models()}")
 
     try:
-        # loading JIT archive
         model = torch.jit.load(model_path, map_location=device if jit else "cpu").eval()
         state_dict = None
     except RuntimeError:
-        # loading saved state dict
         if jit:
             warnings.warn(f"File {model_path} is not a JIT archive. Loading as a state dict instead")
             jit = False
@@ -129,7 +128,6 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
             model.float()
         return model, _transform(model.visual.input_resolution)
 
-    # patch the device names
     device_holder = torch.jit.trace(lambda: torch.ones([]).to(torch.device(device)), example_inputs=[])
     device_node = [n for n in device_holder.graph.findAllNodes("prim::Constant") if "Device" in repr(n)][-1]
 
@@ -151,7 +149,6 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
     patch_device(model.encode_image)
     patch_device(model.encode_text)
 
-    # patch dtype to float32 on CPU
     if str(device) == "cpu":
         float_holder = torch.jit.trace(lambda: torch.ones([]).float(), example_inputs=[])
         float_input = list(float_holder.graph.findNode("aten::to").inputs())[1]
@@ -169,7 +166,7 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
             for graph in graphs:
                 for node in graph.findAllNodes("aten::to"):
                     inputs = list(node.inputs())
-                    for i in [1, 2]:  # dtype can be the second or third argument to aten::to()
+                    for i in [1, 2]:
                         if inputs[i].node()["value"] == 5:
                             inputs[i].node().copyAttributes(float_node)
 
@@ -201,18 +198,16 @@ def tokenize(texts: Union[str, List[str]], context_length: int = 77, truncate: b
     -------
     A two-dimensional tensor containing the resulting tokens, shape = [number of input strings, context_length]
     """
-    # import pdb
-    # pdb.set_trace()
     if isinstance(texts, str):
-        texts = [texts] #['a photo of a face.']
+        texts = [texts]
 
-    sot_token = _tokenizer.encoder["<|startoftext|>"] #49406
-    eot_token = _tokenizer.encoder["<|endoftext|>"] #49407
+    sot_token = _tokenizer.encoder["<|startoftext|>"]
+    eot_token = _tokenizer.encoder["<|endoftext|>"]
     all_tokens = [[sot_token] + _tokenizer.encode(text) + [eot_token] for text in texts]
-    result = torch.zeros(len(all_tokens), context_length, dtype=torch.long) #1,77
+    result = torch.zeros(len(all_tokens), context_length, dtype=torch.long)
 
     for i, tokens in enumerate(all_tokens):
-        if len(tokens) > context_length: #context_length 77
+        if len(tokens) > context_length:
             if truncate:
                 tokens = tokens[:context_length]
                 tokens[-1] = eot_token
@@ -220,4 +215,4 @@ def tokenize(texts: Union[str, List[str]], context_length: int = 77, truncate: b
                 raise RuntimeError(f"Input {texts[i]} is too long for context length {context_length}")
         result[i, :len(tokens)] = torch.tensor(tokens)
 
-    return result 
+    return result

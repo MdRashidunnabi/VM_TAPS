@@ -27,7 +27,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
 
         if not self._check_integrity():
             self.imgextract()
-        # --> load完后就有了train，val，和trainval，实际上最开始只有trainval，我们按照num_val
         self.load(seq_len, seq_srd, num_val)
         self.num_train_cams = 2
         self.num_train_vids = 1
@@ -97,8 +96,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
             tar.close()
             os.chdir(cwd)
 
-            # reorganzing the dataset
-            # Format
 
             temp_images_dir = osp.join(self.root, 'temp_images')
             mkdir_if_missing(temp_images_dir)
@@ -118,7 +115,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
             identities_imgraw = [[[] for _ in range(2)] for _ in range(319)]
             identities_otherraw = [[[] for _ in range(2)] for _ in range(319)]
 
-            # image information
             for fpath in fpaths1:
                 fname = osp.basename(fpath)
                 fname_list = fname.split('_')
@@ -145,7 +141,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
 
             shutil.rmtree(temp_images_dir)
 
-            # flow information
 
             for fpath in fpaths2:
                 fname = osp.basename(fpath)
@@ -178,7 +173,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
 
             write_json(meta,  osp.join(self.root, 'meta.json'))
 
-            # Consider fixed training and testing split
             splitmat_name = osp.join(exdir1, 'train-test people splits', 'train_test_splits_ilidsvid.mat')
             data = sio.loadmat(splitmat_name)
             person_list = data['ls_set']
@@ -196,10 +190,6 @@ class iLIDSVIDSEQUENCE(Datasequence):
             write_json(splits, osp.join(self.root, 'splits.json'))
 
     def _pluckseq_cam(self, identities, indices, seq_len, seq_str, camid):
-        # --> query和gallery与 trainval不同的是
-        # --> trainval是用来训练的，所以怎么处理都行
-        # --> query和gallery是来模拟实际场景的，所以不能用那种重复采样的方法扩充两个数据集
-        # --> 另外要求是不同镜头下的，所以加一个camid
 
         ret = []
         per_id = []

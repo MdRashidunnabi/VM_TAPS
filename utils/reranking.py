@@ -1,25 +1,6 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on Fri, 25 May 2018 20:29:09
+"""Re-ranking with k-reciprocal encoding (Zhong et al., CVPR 2017).
 
-
-"""
-
-"""
-CVPR2017 paper:Zhong Z, Zheng L, Cao D, et al. Re-ranking Person Re-identification with k-reciprocal Encoding[J]. 2017.
-url:http://openaccess.thecvf.com/content_cvpr_2017/papers/Zhong_Re-Ranking_Person_Re-Identification_CVPR_2017_paper.pdf
-Matlab version: https://github.com/zhunzhong07/person-re-ranking
-"""
-
-"""
-API
-
-probFea: all feature vectors of the query set (torch tensor)
-probFea: all feature vectors of the gallery set (torch tensor)
-k1,k2,lambda: parameters, the original paper is (k1=20,k2=6,lambda=0.3)
-MemorySave: set to 'True' when using MemorySave mode
-Minibatch: avaliable when 'MemorySave' is 'True'
+Original MATLAB implementation: https://github.com/zhunzhong07/person-re-ranking
 """
 
 import numpy as np
@@ -27,14 +8,12 @@ import torch
 
 
 def re_ranking(probFea, galFea, k1, k2, lambda_value, local_distmat=None, only_local=False):
-    # if feature vector is numpy, you should use 'torch.tensor' transform it to tensor
     query_num = probFea.size(0)
     all_num = query_num + galFea.size(0)
     if only_local:
         original_dist = local_distmat
     else:
         feat = torch.cat([probFea, galFea])
-        # print('using GPU to compute original distance')
         distmat = torch.pow(feat, 2).sum(dim=1, keepdim=True).expand(all_num, all_num) + \
                   torch.pow(feat, 2).sum(dim=1, keepdim=True).expand(all_num, all_num).t()
         distmat.addmm_(1, -2, feat, feat.t())
@@ -47,9 +26,7 @@ def re_ranking(probFea, galFea, k1, k2, lambda_value, local_distmat=None, only_l
     V = np.zeros_like(original_dist).astype(np.float16)
     initial_rank = np.argsort(original_dist).astype(np.int32)
 
-    # print('starting re_ranking')
     for i in range(all_num):
-        # k-reciprocal neighbors
         forward_k_neigh_index = initial_rank[i, :k1 + 1]
         backward_k_neigh_index = initial_rank[forward_k_neigh_index, :k1 + 1]
         fi = np.where(backward_k_neigh_index == i)[0]
@@ -98,4 +75,3 @@ def re_ranking(probFea, galFea, k1, k2, lambda_value, local_distmat=None, only_l
     del jaccard_dist
     final_dist = final_dist[:query_num, query_num:]
     return final_dist
-

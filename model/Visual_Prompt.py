@@ -1,11 +1,6 @@
-# Code for "ActionCLIP: ActionCLIP: A New Paradigm for Action Recognition"
-# arXiv:
-# Mengmeng Wang, Jiazheng Xing, Yong Liu
-
 import torch
 from torch import nn
 from collections import OrderedDict
-# from torch.nn.utils.rnn import pad_packed_sequence, pack_padded_sequence
 
 
 class LayerNorm(nn.Module):
@@ -53,7 +48,6 @@ class ResidualAttentionBlock(nn.Module):
 
 
 def trunc_normal_(x, mean=0., std=1.):
-    # From https://discuss.pytorch.org/t/implementing-truncated-normal-initializer/4778/12
     return x.normal_().fmod_(2).mul_(std).add_(mean)
 
 
@@ -100,8 +94,8 @@ class TAggregate(nn.Module):
 class TemporalTransformer(nn.Module):
     def __init__(self, width: int, layers: int, heads: int, attn_mask: torch.Tensor = None):
         super().__init__()
-        self.width = width  # 512
-        self.layers = layers  # 6
+        self.width = width
+        self.layers = layers
         self.resblocks = nn.Sequential(*[ResidualAttentionBlock(width, heads, attn_mask) for _ in range(layers)])
 
     def forward(self, x: torch.Tensor):
@@ -122,15 +116,12 @@ class visual_prompt(nn.Module):
             transformer_width = 512
             transformer_heads = transformer_width // 64
 
-            # View-specific embeddings
             self.view_embeddings = nn.Parameter(torch.zeros(num_views, embed_dim))
             self.frame_position_embeddings = nn.Embedding(context_length, embed_dim)
-            
-            # View-specific attention
+
             self.view_attention = nn.MultiheadAttention(embed_dim, transformer_heads)
             self.view_norm = LayerNorm(embed_dim)
-            
-            # Scale-aware feature adaptation
+
             self.scale_adapt = nn.ModuleList([
                 nn.Sequential(
                     nn.Linear(embed_dim, embed_dim),
@@ -142,9 +133,8 @@ class visual_prompt(nn.Module):
 
         if self.sim_header == "Transf":
             self.transformer = TemporalTransformer(width=embed_dim, layers=6, heads=transformer_heads)
-            # Add cross-view transformer
             self.cross_view_transformer = TemporalTransformer(width=embed_dim, layers=3, heads=transformer_heads)
-            
+
         if self.sim_header == "LSTM":
             self.lstm_visual = nn.LSTM(input_size=embed_dim, hidden_size=embed_dim,
                                      batch_first=True, bidirectional=False, num_layers=1)
@@ -166,8 +156,6 @@ class visual_prompt(nn.Module):
         """ Initialize the weights.
         """
         if isinstance(module, (nn.Linear, nn.Embedding)):
-            # Slightly different from the TF version which uses truncated_normal for initialization
-            # cf https://github.com/pytorch/pytorch/pull/5617
             module.weight.data.normal_(mean=0.0, std=0.02)
         elif isinstance(module, LayerNorm):
             if 'beta' in dir(module) and 'gamma' in dir(module):
@@ -184,11 +172,9 @@ class visual_prompt(nn.Module):
         x = x.contiguous()
 
         if view_ids is not None:
-            # Apply view-specific embeddings
             view_emb = self.view_embeddings[view_ids]
             x = x + view_emb.unsqueeze(1)
 
-            # Apply scale-aware feature adaptation
             x_adapted = torch.zeros_like(x)
             for i in range(self.num_views):
                 mask = (view_ids == i).float().unsqueeze(-1).unsqueeze(-1)
@@ -212,17 +198,14 @@ class visual_prompt(nn.Module):
             frame_position_embeddings = self.frame_position_embeddings(position_ids)
             x = x + frame_position_embeddings
 
-            # First apply temporal transformer
             x = x.permute(1, 0, 2)
             x = self.transformer(x)
-            
+
             if view_ids is not None:
-                # Apply cross-view attention
                 x = self.view_norm(x)
                 x = self.view_attention(x, x, x)[0]
-                # Apply cross-view transformer
                 x = self.cross_view_transformer(x)
-            
+
             x = x.permute(1, 0, 2)
             x = x.type(x_original.dtype) + x_original
 
@@ -232,7 +215,7 @@ class visual_prompt(nn.Module):
             self.lstm_visual.flatten_parameters()
             x = torch.cat((x, x_original[:, x.size(1):, ...].contiguous()), dim=1)
             x = x.type(x_original.dtype) + x_original
-            
+
         elif self.sim_header == "Transf_cls":
             x_original = x
             return self.transformer(x).type(x_original.dtype)

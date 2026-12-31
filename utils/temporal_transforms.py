@@ -58,7 +58,6 @@ class TemporalBeginCrop(object):
         return out
 
 
-
 class TemporalRandomCrop(object):
     """Temporally crop the given frame indices at a random location.
 

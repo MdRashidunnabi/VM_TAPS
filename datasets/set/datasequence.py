@@ -4,7 +4,6 @@ from utils.serialization import read_json
 import torch
 
 def _pluckseq(identities, indices, seq_len, seq_str):
-    # --> 其实是一种重复采样的方法，就是一个滑动窗口的方式采样，步长是seq_str
     ret = []
     for index, pid in enumerate(indices):
         pid_images = identities[pid]
@@ -35,17 +34,16 @@ class Datasequence(object):
         return osp.join(self.root, 'images')
 
     def load(self, seq_len, seq_str, num_val=0.3, verbose=True):
-        splits = read_json(osp.join(self.root, 'splits.json'))  # 根据splits.json文件
+        splits = read_json(osp.join(self.root, 'splits.json'))
         if self.split_id >= len(splits):
             raise ValueError("split_id exceeds total splits {}"
                              .format(len(splits)))
 
         self.split = splits[self.split_id]
 
-        # Randomly split train / val
-        trainval_pids = np.asarray(self.split['trainval'])  # 100个元素的数组
+        trainval_pids = np.asarray(self.split['trainval'])
         np.random.shuffle(trainval_pids)
-        num = len(trainval_pids)  # 100
+        num = len(trainval_pids)
 
         if isinstance(num_val, float):
             num_val = int(round(num * num_val))
@@ -53,15 +51,14 @@ class Datasequence(object):
             raise ValueError("num_val exceeds total identities {}"
                              .format(num))
 
-        train_pids = sorted(trainval_pids[:-num_val])  # 99
-        val_pids = sorted(trainval_pids[-num_val:])  # 1
+        train_pids = sorted(trainval_pids[:-num_val])
+        val_pids = sorted(trainval_pids[-num_val:])
 
-        # comments validation set changes every time it loads
 
-        self.meta = read_json(osp.join(self.root, 'meta.json'))  # 字典
+        self.meta = read_json(osp.join(self.root, 'meta.json'))
         identities = self.meta['identities']
         self.identities = identities
-        self.train = _pluckseq(identities, train_pids, seq_len, seq_str)  # 这里确定tracklets的长度
+        self.train = _pluckseq(identities, train_pids, seq_len, seq_str)
         self.val = _pluckseq(identities, val_pids, seq_len, seq_str)
         self.trainval = _pluckseq(identities, trainval_pids, seq_len, seq_str)
 

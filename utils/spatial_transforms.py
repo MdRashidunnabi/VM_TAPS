@@ -52,9 +52,7 @@ class ToTensor(object):
             Tensor: Converted image.
         """
         if isinstance(pic, np.ndarray):
-            # handle numpy array
             img = torch.from_numpy(pic.transpose((2, 0, 1)))
-            # backward compatibility
             return img.float().div(self.norm_value)
 
         if accimage is not None and isinstance(pic, accimage.Image):
@@ -63,14 +61,12 @@ class ToTensor(object):
             pic.copyto(nppic)
             return torch.from_numpy(nppic)
 
-        # handle PIL Image
         if pic.mode == 'I':
             img = torch.from_numpy(np.array(pic, np.int32, copy=False))
         elif pic.mode == 'I;16':
             img = torch.from_numpy(np.array(pic, np.int16, copy=False))
         else:
             img = torch.ByteTensor(torch.ByteStorage.from_buffer(pic.tobytes()))
-        # PIL image mode: 1, L, P, I, F, RGB, YCbCr, RGBA, CMYK
         if pic.mode == 'YCbCr':
             nchannel = 3
         elif pic.mode == 'I;16':
@@ -78,8 +74,6 @@ class ToTensor(object):
         else:
             nchannel = len(pic.mode)
         img = img.view(pic.size[1], pic.size[0], nchannel)
-        # put it from HWC to CHW format
-        # yikes, this transpose takes 80% of the loading time/CPU
         img = img.transpose(0, 1).transpose(0, 2).contiguous()
         if isinstance(img, torch.ByteTensor):
             return img.float().div(self.norm_value)
@@ -112,7 +106,6 @@ class Normalize(object):
         Returns:
             Tensor: Normalized image.
         """
-        # TODO: make efficient
         if tensor.size(0) == 1:
             return tensor
 
@@ -146,7 +139,6 @@ class NormalizeSub(object):
         Returns:
             Tensor: Normalized image.
         """
-        # TODO: make efficient
         if tensor.size(0) == 1:
             mean = [0.5]
             std = [0.25]
@@ -239,7 +231,7 @@ class RandomCrop(object):
         self.tl_x = random.random()
         self.tl_y = random.random()
 
-        
+
 class CenterCrop(object):
     """Crops the given PIL.Image at the center.
     Args:
@@ -469,7 +461,7 @@ class Random2DTranslation(object):
         """
         if not self.cropping:
             return img.resize((self.width, self.height), self.interpolation)
-        
+
         new_width, new_height = int(round(self.width * 1.125)), int(round(self.height * 1.125))
         resized_img = img.resize((new_width, new_height), self.interpolation)
         x_maxrange = new_width - self.width
@@ -482,5 +474,3 @@ class Random2DTranslation(object):
         self.cropping = random.uniform(0, 1) < self.p
         self.tl_x = random.random()
         self.tl_y = random.random()
-
-

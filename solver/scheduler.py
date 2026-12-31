@@ -44,7 +44,7 @@ class Scheduler:
                 if self._initial_param_group_field not in group:
                     raise KeyError(f"{self._initial_param_group_field} missing from param_groups[{i}]")
         self.base_values = [group[self._initial_param_group_field] for group in self.optimizer.param_groups]
-        self.metric = None  # any point to having this for all?
+        self.metric = None
         self.noise_range_t = noise_range_t
         self.noise_pct = noise_pct
         self.noise_type = noise_type
@@ -95,7 +95,6 @@ class Scheduler:
                 g.manual_seed(self.noise_seed + t)
                 if self.noise_type == 'normal':
                     while True:
-                        # resample if noise out of percent limit, brute force but shouldn't spin much
                         noise = torch.randn(1, generator=g).item()
                         if abs(noise) < self.noise_pct:
                             break

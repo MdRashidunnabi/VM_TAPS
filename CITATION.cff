@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use VM-TAPS, please cite the IJCB paper below."
+title: "VM-TAPS"
+type: software
+authors: &authors
+  - given-names: Md
+    family-names: Rashidunnabi
+  - given-names: Kailash A.
+    family-names: Hambarde
+  - given-names: João C.
+    family-names: Neves
+  - given-names: Vasco
+    family-names: Lopes
+  - given-names: Hugo
+    family-names: Proença
+repository-code: "https://github.com/MdRashidunnabi/VM_TAPS"
+preferred-citation:
+  type: conference-paper
+  title: "VM-TAPS: View-specific Memory with Temporal and Scale Awareness Framework for Video-based Cross-View Person Re-Identification"
+  authors: *authors
+  collection-title: "2025 IEEE International Joint Conference on Biometrics (IJCB)"
+  year: 2025
+  start: 1
+  end: 9
+  doi: "10.1109/IJCB65343.2025.11410658"
